@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Built-by: @projectx.sui
-// Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+// Copyright (c) 2026 Northlatch Labs LLC
 //
 // Mints a GitHub App installation token inside the runner workflow: App JWT (signed with
 // the private key held as an Actions secret) exchanged for a short-lived token scoped to

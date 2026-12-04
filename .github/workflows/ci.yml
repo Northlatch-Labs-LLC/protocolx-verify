@@ -1,5 +1,5 @@
 # Built-by: @projectx.sui
-# Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+# Copyright (c) 2026 Northlatch Labs LLC
 #
 # The tool that measures gates runs its own gates on itself. Every pull request here proves,
 # on a machine that has never seen this repository: the crypto and routing logic

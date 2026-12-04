@@ -1,5 +1,5 @@
 // Built-by: @projectx.sui
-// Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+// Copyright (c) 2026 Northlatch Labs LLC
 //
 // The pure logic of ProtocolX Verify, shared by the Cloudflare Worker (webhook receiver)
 // and the GitHub Actions runner scripts. Everything here is isomorphic — Web Crypto only,

@@ -6,7 +6,7 @@
 # source_commit: 095fd383d981aee15ad3a49ab9d2683c511eb366
 # ─────────────────────────────────────────────────────────────────────────────
 # Built-by: @projectx.sui /|\
-# Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+# Copyright (c) 2026 Northlatch Labs LLC
 #
 # Read a package digest out of `sui move build --dump-bytecode-as-base64` output.
 #

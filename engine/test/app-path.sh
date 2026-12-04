@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Built-by: @projectx.sui /|\
-# Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+# Copyright (c) 2026 Northlatch Labs LLC
 #
 # app-path — prove the SHIPPED ENGINE COPY, the one that produces the
 # `mutation-smoke` verdict, derives mutations from a nested package.

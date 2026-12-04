@@ -1,5 +1,5 @@
 // Built-by: @projectx.sui /|\
-// Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+// Copyright (c) 2026 Northlatch Labs LLC
 //
 // annotation-forms — every shape of `#[test]` / `#[test_only]` declaration that
 // find_test_regions must govern, and the non-test attributes it must not.

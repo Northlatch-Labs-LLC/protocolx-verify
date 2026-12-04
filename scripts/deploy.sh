@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Built-by: @projectx.sui
-# Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+# Copyright (c) 2026 Northlatch Labs LLC
 #
 # Deploys the worker straight through the Cloudflare API — no wrangler, no npm install.
 #

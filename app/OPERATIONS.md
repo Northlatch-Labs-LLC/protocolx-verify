@@ -102,23 +102,19 @@ A Linux runner with passwordless sudo — GitHub's hosted `ubuntu-latest` has bo
 sandbox's privilege drop is mandatory (`PVS_SANDBOX_REQUIRED=1`); a runner that
 cannot provide it gets a refusal, not a degraded run.
 
-### Pricing
+### Commercial Terms
 
-**Corrected 2026-08-30 by the licence ruling ("Move to BUSL"). The old wording — "free
-forever on one public repository per organisation, $149/repository/month beyond that" —
-applied that price to the Action, and BUSL-1.1's Additional Use Grant contradicts it: a
-client may run the Action in their own CI against their own code, public or private,
-in production, at no charge. Do not quote the per-repository price for the Action.**
+**BUSL-1.1 Additional Use Grant covers self-hosted CI.** A client may run the Action in
+their own CI against their own code, public or private, in production, at no charge.
 
 - **The Action** — free under BUSL-1.1 for the client's own code in the client's own CI.
   Not metered, not enforced, nothing transmitted. Reselling it or hosting it for others
-  needs a commercial licence.
-- **The App** (this document's subject) — **$149/repository/month, annual $1,490.** This
-  is a service the estate runs; the licence grant does not cover it because the client
-  is not the one running it.
-- **The First Report** — **$1,000**, one package, once. Ruled 2026-08-30.
+  needs a commercial license.
+- **The Hosted App** (this document's subject) — commercial subscription **quoted upon inquiry**.
+  Because the App runs on Northlatch Labs infrastructure, the self-hosted Additional Use Grant does not apply.
+- **The First Report** — managed verification report + reproducible evidence bundle, **quoted upon inquiry**.
 
-Contact: kaela@projectxprotocol.dev.
+Contact: hello@projectxprotocol.dev.
 
 ### App or Action?
 

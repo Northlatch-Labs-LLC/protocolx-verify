@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Built-by: @projectx.sui
-// Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+// Copyright (c) 2026 Northlatch Labs LLC
 //
 // resolve-package — the Action's front gate for the one value a stranger's repository
 // gets to choose. Nothing here executes client code: it reads at most one small JSON

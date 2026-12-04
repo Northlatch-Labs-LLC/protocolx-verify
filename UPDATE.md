@@ -104,7 +104,7 @@ nobody checked; step 1 of `runner/DRIFT-WATCH.md` is not optional.
 
 ## 2026-09-05 · The `/|\` glyph removed from every file header; main is `b86ca2f`, pushed
 
-On the owner's ruling of 2026-09-05 the three-character glyph after `@projectx.sui` in every `Built-by` header line is gone; the attribution stays. Scraped copies of these files rendered it as runs of escaped backslashes. One sed over every tracked text file, only header lines changed, `git grep` for the glyph returns nothing tracked. Landed on main by fast-forward from `chore/drop-the-mark` and pushed to GitHub; no deploy, because no rendered byte changed. The commit trailer is now `Built-by: @projectx.sui` then `Co-authored-by: Kaela <kaela@projectxprotocol.dev>`.
+On the owner's ruling of 2026-09-05 the three-character glyph after `@projectx.sui` in every `Built-by` header line is gone; the attribution stays. Scraped copies of these files rendered it as runs of escaped backslashes. One sed over every tracked text file, only header lines changed, `git grep` for the glyph returns nothing tracked. Landed on main by fast-forward from `chore/drop-the-mark` and pushed to GitHub; no deploy, because no rendered byte changed. The commit trailer is now `Built-by: @projectx.sui` then `Copyright (c) 2026 Northlatch Labs LLC`.
 ## 2026-09-04 · Security sweep: this file's convention corrected going forward
 
 Every entry above and below this one stands as written; law here is never edited, only

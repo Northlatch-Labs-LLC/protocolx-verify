@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Built-by: @projectx.sui /|\
-# Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+# Copyright (c) 2026 Northlatch Labs LLC
 #
 # What a digest verdict is allowed to SAY about the compiler that produced it.
 #

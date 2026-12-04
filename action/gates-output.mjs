@@ -1,5 +1,5 @@
 // Built-by: @projectx.sui
-// Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+// Copyright (c) 2026 Northlatch Labs LLC
 //
 // gates-output — read the gate battery's own stdout back into per-gate verdicts.
 //

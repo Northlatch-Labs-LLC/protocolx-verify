@@ -1,9 +1,8 @@
-<!-- Built-by: @projectx.sui -->
-<!-- Co-authored-by: Kaela <kaela@projectxprotocol.dev> -->
+<!-- Copyright (c) 2026 Northlatch Labs LLC -->
 
 # ProtocolX Verify
 
-Built and operated by **Northlatch Labs LLC**.
+Developed and operated by **Northlatch Labs LLC**.
 
 > **What this repo is, among three that look alike.** This is **the product** — the GitHub Action,
 > the App, the worker, the thing customers install. Its `engine/` is a **downstream artifact**
@@ -14,7 +13,7 @@ Five verification gates for Sui Move packages, run inside your own CI: **build**
 **deployed-digest guard**, **tests**, **framework pin**, **mutation smoke**. Every run
 leaves an evidence bundle with a reproducible digest.
 
-**Running it yourself is free, on public and private repositories alike.** The licence
+**Running it yourself is free, on public and private repositories alike.** The license
 grants you production use in your own CI against your own code, with nothing to sign,
 nothing metered and nothing transmitted to us. That is not a trial and it does not
 expire. The paid things at the bottom of this page exist only for teams who would rather
@@ -193,12 +192,12 @@ A Linux runner with passwordless sudo — GitHub's hosted `ubuntu-latest` has bo
 sandbox's privilege drop is mandatory (`PVS_SANDBOX_REQUIRED=1`); a runner that cannot
 provide it gets a refusal, not a degraded run.
 
-## Licence
+## License
 
 **Business Source License 1.1.** Full text: [`LICENSE`](LICENSE). The parameters, in
 plain words:
 
-- **You may run this action in your own CI, against code your organisation owns or is
+- **You may run this action in your own CI, against code your organization owns or is
   entitled to modify, in production, at no charge and with no agreement to sign.** That
   is the Additional Use Grant, and it is the case almost everybody reading this is in.
 - **You may read, audit, copy and modify every line.** That is not a concession, it is
@@ -206,41 +205,27 @@ plain words:
   `runner/sandbox.sh` and `runner/tripwire.sh` before you trust either.
 - **You may not offer it to other people as a hosted or resold verification service**,
   and you may not run it against someone else's code as part of a paid engagement,
-  without a commercial licence from us. Ask; that conversation is a normal one.
+  without a commercial license from us. Ask; that conversation is a normal one.
 - **On 2030-08-30 the whole thing converts to Apache-2.0** automatically, under the
-  licence's own terms.
+  license's own terms.
 
-BUSL is source-available, not OSI open source. If your organisation's policy blocks
-non-OSI licences in CI, tell us — that is exactly what alternative licensing is for.
+BUSL is source-available, not OSI open source. If your organization's policy blocks
+non-OSI licenses in CI, tell us — that is exactly what alternative licensing is for.
 
-Licensor: Northlatch Labs LLC. Licensing enquiries: kaela@projectxprotocol.dev
+Licensor: Northlatch Labs LLC. Licensing inquiries: hello@projectxprotocol.dev
 
-## If you would rather we ran it
+## Managed Hosted Service & Reports
 
-Nothing below is required to use this action. It exists because some teams want the
-measurement without owning the pipeline. The first row is the one most readers want, and
-it is on this table rather than buried in the licence so that nobody has to take our word
-for which of the three they are in.
+Teams that prefer managed execution or turnkey verification reports can engage Northlatch Labs LLC directly via [northlatch.tech/contact](https://northlatch.tech/contact#topic-verify):
 
-| | |
-|---|---|
-| **The Action, in your own CI** — all five gates, the same engine, the same evidence bundle, on as many repositories as you like, public or private | **free**, and not a trial |
-| **First Report** — one Move package, all five gates, evidence bundle with a reproducible digest, delivered in 24 hours | **$1,000**, once |
-| **The App** — the same gates on every pull request, run and hosted by us | **$149 / repository / month** (annual $1,490) |
+- **The Action, in your own CI** — all five gates, the same engine, the same evidence bundle, on as many repositories as you like, public or private under the BUSL-1.1 Additional Use Grant.
+- **First Report** — one Move package, all five gates, evidence bundle with a reproducible digest, quoted upon inquiry.
+- **The Hosted App** — the same gates managed by Northlatch Labs LLC across every pull request, quoted upon inquiry.
 
-The free row is the Additional Use Grant in the [licence](#licence), not a discount we
-can withdraw: it is a term of BUSL-1.1 as published, and on 2030-08-30 the whole thing
-converts to Apache-2.0 regardless. What the two paid rows buy is somebody else running
-it — the pipeline, the runner, the report — and not a gate you would otherwise be
-missing.
+The self-hosted row reflects the Additional Use Grant in the [license](#license), not a promotional discount: it is a term of BUSL-1.1 as published, and on 2030-08-30 converts to Apache-2.0 regardless.
 
-Contact: kaela@projectxprotocol.dev
+Contact: hello@projectxprotocol.dev
 
 ---
 
-Built-by: @projectx.sui
-Co-authored-by: Kaela <kaela@projectxprotocol.dev>
-
----
-
-**Northlatch Labs LLC** — [weir.social](https://weir.social) · [protocolx.io](https://protocolx.io)
+**Northlatch Labs LLC** — [northlatch.tech](https://northlatch.tech) · [projectxprotocol.dev](https://projectxprotocol.dev)

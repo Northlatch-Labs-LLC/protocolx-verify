@@ -1,5 +1,5 @@
 // Built-by: @projectx.sui
-// Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+// Copyright (c) 2026 Northlatch Labs LLC
 //
 // The usage ledger — the per-repository, per-month usage measurement.
 //

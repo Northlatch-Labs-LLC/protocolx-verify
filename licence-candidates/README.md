@@ -1,5 +1,5 @@
 <!-- Built-by: @projectx.sui -->
-<!-- Co-authored-by: Kaela <kaela@projectxprotocol.dev> -->
+<!-- Copyright (c) 2026 Northlatch Labs LLC -->
 
 # LICENCE ARCHIVE — closed 2026-08-30
 
@@ -34,4 +34,4 @@ This directory is private. It is not part of the publishable runtime closure and
 be copied into a public tree.
 
 Built-by: @projectx.sui
-Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+Copyright (c) 2026 Northlatch Labs LLC

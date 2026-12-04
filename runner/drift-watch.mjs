@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Built-by: @projectx.sui
-// Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+// Copyright (c) 2026 Northlatch Labs LLC
 //
 // drift-watch — record what a verified package looks like on chain, then fail when the
 // chain no longer looks like it.

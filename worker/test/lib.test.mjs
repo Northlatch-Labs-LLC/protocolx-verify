@@ -1,5 +1,5 @@
 // Built-by: @projectx.sui
-// Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+// Copyright (c) 2026 Northlatch Labs LLC
 //
 // Unit tests for the pure logic — run with: node --test worker/test/
 // The crypto tests verify against Node's own crypto as the independent implementation:

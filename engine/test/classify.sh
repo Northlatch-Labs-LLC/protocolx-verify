@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Built-by: @projectx.sui /|\
-# Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+# Copyright (c) 2026 Northlatch Labs LLC
 #
 # classify — guard the outcome classifier against the SIGPIPE regression.
 #

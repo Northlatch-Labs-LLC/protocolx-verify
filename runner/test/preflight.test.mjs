@@ -1,5 +1,5 @@
 // Built-by: @projectx.sui
-// Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+// Copyright (c) 2026 Northlatch Labs LLC
 //
 // The values a stranger's repository gets to choose, and what we do with them.
 //

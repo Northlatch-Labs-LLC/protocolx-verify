@@ -1,5 +1,5 @@
 // Built-by: @projectx.sui
-// Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+// Copyright (c) 2026 Northlatch Labs LLC
 //
 // gates-output-mirror — the gate-output parser exists twice on purpose, so this
 // proves the two copies still agree.

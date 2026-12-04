@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Built-by: @projectx.sui
-# Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+# Copyright (c) 2026 Northlatch Labs LLC
 #
 # Sets one secret on the deployed worker, reading the VALUE from stdin so it never
 # appears in shell history or a process list.

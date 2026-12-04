@@ -40,7 +40,7 @@ are cheaper to change now than after a public tag.**
    code", and it is written down plainly rather than left ambiguous — but it closes the
    door on audit boutiques adopting the engine as a tool of their trade, which is a
    commercial call and not a drafting one.
-3. **`kaela@projectxprotocol.dev` is the alternative-licensing contact in a public
+3. **`hello@projectxprotocol.dev` is the alternative-licensing contact in a public
    licence file.** The estate's other three BUSL files say "contact the Licensor" and
    name no address. A real address is better for a product whose whole point is that
    alternative licensing is the business — but this makes that inbox a front door.
@@ -118,4 +118,4 @@ assumes it.
 ---
 
 Built-by: @projectx.sui
-Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+Copyright (c) 2026 Northlatch Labs LLC

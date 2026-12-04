@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Built-by: @projectx.sui /|\
-# Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+# Copyright (c) 2026 Northlatch Labs LLC
 #
 # The comparison at the heart of the digest gate, on its own so it can be tested without a
 # compiler. Usage: digest-compare.sh <actual> <expected> [next]

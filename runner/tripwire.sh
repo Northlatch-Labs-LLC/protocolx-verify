@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Built-by: @projectx.sui
-# Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+# Copyright (c) 2026 Northlatch Labs LLC
 #
 # tripwire — hash every file this action ships, before the client's code exists on
 # the machine and again after it has run, and refuse to report a verdict if the two

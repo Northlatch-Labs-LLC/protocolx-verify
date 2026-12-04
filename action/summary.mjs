@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Built-by: @projectx.sui
-// Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+// Copyright (c) 2026 Northlatch Labs LLC
 //
 // summary — the Action's verdict step. Reads the gate battery's own output (the same
 // lines parseGatesOutput was written for), writes the step summary a developer
@@ -103,7 +103,7 @@ L.push('');
 // entirely inside the client's CI and phones nowhere, so there is nothing here to meter
 // and nothing here to enforce; the terms travel with the output instead. Keep it to one
 // line.
-L.push('> **Licence** — Business Source License 1.1, in full at `LICENSE` in the action\'s repository. Running ProtocolX Verify in your own CI against code you own is granted at no charge, including in production, and you are meant to read the source: the sandbox is only credible if you can check it. Offering it to others as a hosted or resold verification service needs a commercial licence. On 2030-08-30 it converts to Apache-2.0. This run metered nothing and transmitted nothing. Contact: kaela@projectxprotocol.dev.');
+L.push('> **License** — Business Source License 1.1, in full at `LICENSE` in the action\'s repository. Running ProtocolX Verify in your own CI against code you own is granted at no charge, including in production, and you are meant to read the source: the sandbox is only credible if you can check it. Offering it to others as a hosted or resold verification service needs a commercial license. On 2030-08-30 it converts to Apache-2.0. This run metered nothing and transmitted nothing. Contact: hello@projectxprotocol.dev.');
 L.push('');
 
 if (process.env.GITHUB_STEP_SUMMARY) {

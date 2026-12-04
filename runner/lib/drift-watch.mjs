@@ -1,5 +1,5 @@
 // Built-by: @projectx.sui
-// Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+// Copyright (c) 2026 Northlatch Labs LLC
 //
 // drift-watch — the continuity half of deployed-package verification, as pure functions
 // so the whole of it can be tested without a network.

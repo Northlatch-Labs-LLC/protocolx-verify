@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Built-by: @projectx.sui
-# Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+# Copyright (c) 2026 Northlatch Labs LLC
 #
 # Reruns, on this laptop, the same 25 steps that .github/workflows/ci.yml runs in the job
 # named "Self-gates" — in the same order, with the same strictness. This tool measures gates

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Built-by: @projectx.sui
-// Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+// Copyright (c) 2026 Northlatch Labs LLC
 //
 // Turns the engine's output into GitHub check-run verdicts on the client's commit.
 //

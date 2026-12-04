@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Built-by: @projectx.sui /|\
-# Co-authored-by: Kaela <kaela@projectxprotocol.dev>
+# Copyright (c) 2026 Northlatch Labs LLC
 """
 evidence_bundle — the artifact an auditor asks for, emitted by every run.
 
