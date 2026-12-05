@@ -52,6 +52,10 @@ would be worse than asking.
 
 A copy-ready workflow lives at [`examples/protocolx-verify.yml`](examples/protocolx-verify.yml).
 
+A tag is an alias someone re-points; a commit SHA is immutable. `@v1` is the protected
+release alias and is fine for the ordinary install — supply-chain hardening replaces it
+with the full 40-hex commit SHA (`bash install.sh --check` resolves it).
+
 ### Inputs
 
 | input | default | meaning |

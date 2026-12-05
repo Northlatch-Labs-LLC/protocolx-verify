@@ -80,6 +80,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: Northlatch-Labs-LLC/protocolx-verify@v1
+      # Hardened alternative — pin the exact commit instead of the moving alias:
+      # - uses: Northlatch-Labs-LLC/protocolx-verify@<full-sha>
 ```
 
 That is the whole install on most repositories. The action finds your Move package on its
@@ -87,6 +89,12 @@ own — `.protocolx-verify.json` first, then a `Move.toml` at the repository roo
 single nested `Move.toml`. A monorepo with several packages sets `package:` explicitly;
 the action refuses to guess between candidates, because verifying the wrong contract and
 calling it evidence would be worse than asking.
+
+**Which ref to use.** `@v1` is the protected release alias — the one rule worth remembering
+is that a tag is an alias someone re-points, while a commit SHA is immutable. Use `@v1` for
+the ordinary case; substitute the full 40-hex commit SHA when your threat model includes
+the action's code changing under you (supply-chain hardening, regulated environments).
+`bash install.sh --check` resolves `v1` to its current commit for you.
 
 A copy-ready workflow lives at
 [`examples/protocolx-verify.yml`](examples/protocolx-verify.yml).
