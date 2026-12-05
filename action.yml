@@ -266,7 +266,16 @@ runs:
         # The mutation report is written inside /srv/pvs by a uid the workspace does
         # not share. Copy out that ONE file — never the tree — so the bundle writer
         # never runs inside the sandbox and the sandbox never gets a way to write
-        # into the workspace.
+        # into the workspace. The same principle, applied to the three files the gate
+        # battery itself writes beside it (all in the sandbox root, all written by
+        # engine/ci/gates.sh or digest-guard.sh):
+        #   verdicts.json   — the machine-readable verdict channel (finding #53):
+        #                     consumers reconcile it against gates.log and treat any
+        #                     disagreement as a failure
+        #   pin-client.log  — the pin gate's captured client-script output; read by
+        #                     humans, parsed by nobody
+        #   digest-facts.json — where the digest gate's expectation came from
+        #                     (the chain, or the committed file — finding #57)
         SRC="/srv/pvs/client/$PKG/mutation-report.json"
         DEST="$PVS_WORK/mutation-report.json"
         if sudo test -L "$SRC"; then
@@ -278,6 +287,15 @@ runs:
         else
           echo "no mutation report in the sandbox — the bundle will record the counts as unmeasured, not as zero"
         fi
+        for f in verdicts.json pin-client.log digest-facts.json; do
+          if sudo test -f "/srv/pvs/$f"; then
+            sudo cp "/srv/pvs/$f" "$PVS_WORK/$f"
+            sudo chown "$(id -u):$(id -g)" "$PVS_WORK/$f"
+            echo "$f extracted: $(wc -c < "$PVS_WORK/$f") bytes"
+          else
+            echo "no $f in the sandbox — consumers fall back to the gates log alone"
+          fi
+        done
 
     - name: Prove the sandbox held
       shell: bash
@@ -310,6 +328,8 @@ runs:
           --commit "$GITHUB_SHA" \
           --package-path "$PKG" \
           --gates-log "$PVS_WORK/gates.log" \
+          --verdicts "$PVS_WORK/verdicts.json" \
+          --digest-fact "$PVS_WORK/digest-facts.json" \
           --mutation-report "$PVS_WORK/mutation-report.json" \
           --derive-log "$PVS_WORK/derive.log" \
           --mutation-limit "$MUTATION_LIMIT" \
@@ -339,4 +359,4 @@ runs:
         # and fails the job if any gate failed — or never reported, because "never
         # ran" must not read as "passed".
         node "$GITHUB_ACTION_PATH/action/summary.mjs" \
-          "$PVS_WORK/gates.log" "$PVS_WORK/evidence/manifest.json"
+          "$PVS_WORK/gates.log" "$PVS_WORK/evidence/manifest.json" "$PVS_WORK/verdicts.json"
