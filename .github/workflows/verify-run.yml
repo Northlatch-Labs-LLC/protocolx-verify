@@ -398,6 +398,24 @@ jobs:
           else
             echo "no mutation report in the sandbox — the bundle will record the counts as unmeasured, not as zero"
           fi
+          # The gate battery's own files, copied out beside gates.log by the same rule —
+          # one file at a time, never the tree:
+          #   verdicts.json     — the machine-readable verdict channel (finding #53);
+          #                       every consumer reconciles it against the log and
+          #                       treats a disagreement as a failure
+          #   pin-client.log    — the pin gate's captured client output; read by a
+          #                       human, parsed by nobody
+          #   digest-facts.json — whether the digest verdict was anchored on the
+          #                       chain or on the committed file (finding #57)
+          for f in verdicts.json pin-client.log digest-facts.json; do
+            if sudo test -f "$PVS_SANDBOX_ROOT/$f"; then
+              sudo cp "$PVS_SANDBOX_ROOT/$f" "$f"
+              sudo chown "$(id -u):$(id -g)" "$f"
+              echo "$f extracted: $(wc -c < "$f") bytes"
+            else
+              echo "no $f in the sandbox — consumers fall back to the gates log alone"
+            fi
+          done
 
       - name: Prove the sandbox held
         # Runs BEFORE anything else reads from this tree. If the client's code reached
@@ -456,6 +474,8 @@ jobs:
             --commit "$HEAD_SHA" \
             --package-path "$PKG" \
             --gates-log gates.log \
+            --verdicts verdicts.json \
+            --digest-fact digest-facts.json \
             --mutation-report "client/$PKG/mutation-report.json" \
             --derive-log derive.log \
             --mutation-limit "$MUTATION_LIMIT" \
@@ -475,7 +495,7 @@ jobs:
           CLIENT_TOKEN: ${{ steps.mint.outputs.token }}
           CLIENT_REPOSITORY: ${{ inputs.repository }}
           CHECK_RUNS: ${{ inputs.check_runs }}
-        run: node "$RUNNER_TEMP/pvs-tooling/runner"/report-gates.mjs report gates.log evidence/manifest.json
+        run: node "$RUNNER_TEMP/pvs-tooling/runner"/report-gates.mjs report gates.log evidence/manifest.json verdicts.json
 
       - name: Upload the evidence bundle
         # Unconditional on the tripwire as well as on everything else: if the sandbox
@@ -493,16 +513,18 @@ jobs:
         run: sudo rm -rf "$PVS_SANDBOX_ROOT" || true
 
       - name: Sweep unfinished check runs
-        # Handed the gates log on purpose. Without it the sweep would mark every
-        # unfinished row "gate never reported" — including gates that RAN and whose
-        # verdict simply failed to post, which would destroy a real measurement and tell
-        # the client their code was never checked when it was.
+        # Handed the gates log — and the engine's verdicts.json beside it — on purpose.
+        # Without them the sweep would mark every unfinished row "gate never reported" —
+        # including gates that RAN and whose verdict simply failed to post, which would
+        # destroy a real measurement and tell the client their code was never checked
+        # when it was. The two channels are reconciled fail-closed: a disagreement
+        # between them sweeps as a failure, never as whichever verdict reads better.
         if: always()
         env:
           CLIENT_TOKEN: ${{ steps.mint.outputs.token }}
           CLIENT_REPOSITORY: ${{ inputs.repository }}
           CHECK_RUNS: ${{ inputs.check_runs }}
-        run: node "$RUNNER_TEMP/pvs-tooling/runner"/report-gates.mjs sweep gates.log
+        run: node "$RUNNER_TEMP/pvs-tooling/runner"/report-gates.mjs sweep gates.log verdicts.json
 
       - name: Hand the installation token back
         # LAST, and always(). GitHub mints installation tokens with a fixed one-hour life

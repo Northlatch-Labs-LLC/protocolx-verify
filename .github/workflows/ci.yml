@@ -156,6 +156,25 @@ jobs:
       - name: A digest verdict does not accuse the source when the compiler moved
         run: bash engine/test/toolchain-note.sh
 
+      - name: A forged verdict line never forges a verdict, end to end
+        # The defect this guards (Sentinel scan 1, finding #53): the pin gate executed
+        # the client's own script with its stdout on the battery's log, so a client
+        # could print the engine's own verdict lines into it and every log-reading
+        # consumer would believe them. Runs the real gate battery against a fixture
+        # whose pin script does exactly that, and proves the forged lines never enter
+        # the log, the structured verdict channel still says FAIL, and the bundle's
+        # parser agrees — fail closed in both channels.
+        run: bash engine/test/verdicts.sh
+
+      - name: The chain digest read fails closed on every way a read can fail
+        # The digest gate anchors "deployed matches built" on the chain when a package
+        # id is configured (finding #57), so every unreadable path — a GraphQL errors
+        # envelope, an absent object, an HTML answer, a digest that is not shaped like
+        # one, a malformed id, an unreachable endpoint — must exit non-zero with a
+        # reason, never wear a "matches" badge. Served entirely from a local fixture
+        # server; nothing here opens a socket to mainnet.
+        run: bash engine/test/chain-digest.sh
+
       - name: The shipped engine measures a nested package
         # The defect this guards: a flat `sources/*.move` glob derives ZERO mutations
         # from any package that nests its modules, so our own product reports

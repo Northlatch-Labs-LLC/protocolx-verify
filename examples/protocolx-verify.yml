@@ -29,6 +29,8 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: Northlatch-Labs-LLC/protocolx-verify@v1
+        # @v1 is the protected release alias. Supply-chain hardening: replace it with the
+        # full commit SHA (immutable, unlike a tag) — `bash install.sh --check` prints it.
         # All inputs are optional; the defaults suit most repositories.
         # with:
         #   package: sui-contracts        # path to the Move package, when auto-detection is ambiguous

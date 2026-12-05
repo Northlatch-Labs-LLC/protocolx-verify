@@ -3,7 +3,7 @@
 # GENERATED FILE — DO NOT EDIT. Downstream artifact of verification-tools.
 # Edit the canonical copy there, then run sync-engine.sh. Edits here are lost
 # on the next sync and cause the engine to differ from the tree it claims.
-# source_commit: 095fd383d981aee15ad3a49ab9d2683c511eb366
+# source_commit: ff5884f1708900a7c8b05cbbddbd271ff25ec3ab
 # ─────────────────────────────────────────────────────────────────────────────
 # Built-by: @projectx.sui /|\
 # Copyright (c) 2026 Northlatch Labs LLC
@@ -24,4 +24,10 @@ A=aaaa; B=bbbb; C=cccc
 out="$("$CMP" $B $A $B)"; [[ "$out" == *"ci-next-digest"* ]]; check "a next match names the file it matched" 0 $?
 out="$("$CMP" $A $A $B)"; [[ "$out" == *"ci-expected-digest"* ]]; check "a deployed match names the file it matched" 0 $?
 out="$("$CMP" $C $A $B)"; [[ "$out" == *"next (intended):     $B"* ]]; check "a mismatch shows both recorded digests" 0 $?
+# The label argument exists since the chain became the authoritative expectation
+# (finding #57): a match against the live chain must not be announced with the client
+# file's name, because the two are different strengths of evidence.
+out="$("$CMP" $A $A "" "the chain's live package digest")"; [[ "$out" == *"the chain's live package digest"* ]]; check "a labelled match names its source, not the client file" 0 $?
+"$CMP" $B $A "" "the chain's live package digest" >/dev/null; check "a labelled mismatch still fails" 1 $?
+"$CMP" $A $A >/dev/null; check "the label stays optional (default is the client file)" 0 $?
 [[ $fails -eq 0 ]] && echo "digest-compare: all checks passed" || { echo "digest-compare: $fails failing"; exit 1; }

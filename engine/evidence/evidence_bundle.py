@@ -37,6 +37,8 @@ Usage:
   evidence_bundle.py --out evidence
                      --repository owner/name --commit <sha> --package-path <dir>
                      --gates-log gates.log
+                     [--verdicts verdicts.json]
+                     [--digest-fact digest-facts.json]
                      [--mutation-report client/<pkg>/mutation-report.json]
                      [--derive-log derive.log] [--mutation-limit N]
                      [--generated-at 2026-08-30T00:00:00Z]
@@ -203,6 +205,15 @@ def parse_gate_verdicts(text):
       "── gate: build"                then "   build: PASS" | "   build: FAIL"
       "── gate: digest — skipped (…)" (a skipped gate never gets a PASS/FAIL line)
 
+    STRICT PRECEDENCE, and the order is the point (Sentinel finding #53): FAIL beats
+    PASS beats skipped. This text was once the only verdict channel, and one gate in
+    the battery executed the client's own script with its stdout on the same pipe — a
+    client could print a line shaped exactly like the engine's verdict lines, and an
+    earlier version of this parser let a forged PASS (or a forged `skipped`) out-rank
+    the engine's own FAIL. The engine now captures every client-executing gate's
+    stdout and writes verdicts.json alongside (see reconcile_verdicts, below), but
+    this parser is the fallback, and a fallback fails closed.
+
     A gate with no line at all is reported as "not-run" rather than omitted. The
     runner's own sweep step already refuses to let silence read as a pass in the
     pull request; the bundle refuses the same way, on paper.
@@ -210,16 +221,18 @@ def parse_gate_verdicts(text):
     verdicts = {}
     for gate in GATES:
         skipped = re.search(r"^── gate: %s — skipped ?(.*)$" % re.escape(gate), text, re.M)
+        passed = re.search(r"^   %s: PASS$" % re.escape(gate), text, re.M)
+        failed = re.search(r"^   %s: FAIL$" % re.escape(gate), text, re.M)
+        if failed:
+            verdicts[gate] = {"status": "fail", "reason": None}
+            continue
+        if passed:
+            verdicts[gate] = {"status": "pass", "reason": None}
+            continue
         if skipped:
             detail = skipped.group(1).strip().strip("()")
             verdicts[gate] = {"status": "skipped",
                               "reason": detail or "skipped; the engine gave no detail"}
-            continue
-        if re.search(r"^   %s: PASS$" % re.escape(gate), text, re.M):
-            verdicts[gate] = {"status": "pass", "reason": None}
-            continue
-        if re.search(r"^   %s: FAIL$" % re.escape(gate), text, re.M):
-            verdicts[gate] = {"status": "fail", "reason": None}
             continue
         verdicts[gate] = {
             "status": "not-run",
@@ -227,6 +240,97 @@ def parse_gate_verdicts(text):
                       "never ran, or the run ended before it reported",
         }
     return verdicts
+
+
+def load_verdicts_file(path):
+    """Read the engine's verdicts.json — the machine-readable verdict channel.
+
+    gates.sh writes it progressively as it rules, so it is parseable even for a run
+    that died half way. Returns (verdicts-or-None, reason-when-None); unknown gate
+    names and unknown statuses are ignored rather than trusted.
+    """
+    if not path or not os.path.exists(path):
+        return None, ("no verdicts.json was recorded for this run; the gate battery's "
+                      "log is the only verdict channel")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError) as exc:
+        return None, "verdicts.json could not be read: %s" % exc
+    if not isinstance(data, dict):
+        return None, "verdicts.json is not a JSON object; it is not trusted"
+    out = {}
+    for gate in GATES:
+        entry = data.get(gate)
+        if not isinstance(entry, dict):
+            continue
+        status = entry.get("status")
+        if status not in ("pass", "fail", "skipped"):
+            continue
+        detail = entry.get("detail")
+        out[gate] = {"status": status, "detail": detail if isinstance(detail, str) else ""}
+    return (out or None), (None if out else "verdicts.json carried no gate this "
+                                         "bundle recognises; it is not trusted")
+
+
+def reconcile_verdicts(verdicts, file_verdicts):
+    """Reconcile the two verdict channels into the verdicts this bundle publishes.
+
+    The file (the engine's own channel, preferred) wins when the log is silent — a
+    truncated tee must not erase a measurement. Agreement stands. DISAGREEMENT is
+    published as FAIL with the disagreement named: one of the two channels was not
+    written by the engine, and this bundle does not adjudicate which — it fails
+    closed, because "whatever reads better" is exactly the verdict a forger wants.
+    """
+    if not file_verdicts:
+        return verdicts
+    for gate in GATES:
+        filed = file_verdicts.get(gate)
+        if filed is None:
+            continue
+        logged = verdicts[gate]
+        if logged["status"] == "not-run":
+            verdicts[gate] = {
+                "status": filed["status"],
+                "reason": (filed["detail"] or None) if filed["status"] == "skipped" else None,
+            }
+            continue
+        if logged["status"] == filed["status"]:
+            if filed["status"] == "skipped" and filed["detail"]:
+                verdicts[gate]["reason"] = filed["detail"]
+            continue
+        verdicts[gate] = {
+            "status": "fail",
+            "reason": "the gate battery's two verdict channels disagree — gates.log "
+                      "says %s, verdicts.json says %s. One of them was not written by "
+                      "the engine, and a disagreement is published as a failure, never "
+                      "as whichever verdict reads better." % (logged["status"],
+                                                              filed["status"]),
+        }
+    return verdicts
+
+
+def load_digest_facts(path):
+    """Read digest-guard's facts file: where the digest gate's expectation came from.
+
+    Returns (facts-or-None, reason-when-None). Since finding #57 the digest gate can
+    compare against the chain's live digest (authoritative) or only against the
+    client's committed ci-expected-digest (secondary) — and the evidence bundle
+    records WHICH, because "deployed matches built" is a different fact depending on
+    who answered for the deployed half.
+    """
+    if not path or not os.path.exists(path):
+        return None, ("no digest facts were recorded for this run; whether the digest "
+                      "verdict was anchored on the chain or on the committed file is "
+                      "unknown")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            facts = json.load(fh)
+    except (OSError, ValueError) as exc:
+        return None, "digest-facts.json could not be read: %s" % exc
+    if not isinstance(facts, dict):
+        return None, "digest-facts.json is not a JSON object; it is not trusted"
+    return facts, None
 
 
 DERIVED_LINE = re.compile(
@@ -479,6 +583,12 @@ def build_manifest(args, repo_root):
         for gate in GATES:
             verdicts[gate] = {"status": "not-run", "reason": gates_reason}
 
+    # The engine's own verdict channel, when the run produced one, is preferred: the
+    # log is reconciled against it, and a disagreement between the two is published
+    # as FAIL (see reconcile_verdicts — Sentinel finding #53).
+    file_verdicts, file_verdicts_reason = load_verdicts_file(args.verdicts)
+    verdicts = reconcile_verdicts(verdicts, file_verdicts)
+
     log_facts = parse_mutation_from_log(gates_text)
     report, report_reason = load_mutation_report(args.mutation_report)
 
@@ -494,6 +604,39 @@ def build_manifest(args, repo_root):
     gates = {}
     for gate in GATES:
         entry = dict(verdicts[gate])
+        if gate == "digest":
+            # Where the digest gate's expectation came from — the chain's live digest
+            # or the client's committed file (Sentinel finding #57). A digest verdict
+            # without its anchor is half a fact: "deployed matches built" means
+            # something different depending on who answered for the deployed half.
+            facts, facts_reason = load_digest_facts(args.digest_fact)
+            if facts is None:
+                entry["chainDigest"] = valued(None, facts_reason)
+                entry["chainDigestSource"] = valued(None, facts_reason)
+            elif verdicts[gate]["status"] not in ("pass", "fail"):
+                not_established = ("the digest gate did not reach a verdict, so no "
+                                   "expectation was established for it")
+                entry["chainDigest"] = valued(None, not_established)
+                entry["chainDigestSource"] = valued(None, not_established)
+            else:
+                source = facts.get("source")
+                chain_digest = facts.get("chainDigest")
+                if source not in ("chain", "client-file"):
+                    untrusted = ("digest-facts.json names no recognisable expectation "
+                                 "source; it is not trusted")
+                    entry["chainDigest"] = valued(None, untrusted)
+                    entry["chainDigestSource"] = valued(None, untrusted)
+                elif source == "chain":
+                    entry["chainDigest"] = valued(
+                        chain_digest,
+                        "digest-facts.json recorded a chain-anchored gate but no chain digest")
+                    entry["chainDigestSource"] = valued("chain", None)
+                else:
+                    entry["chainDigest"] = valued(
+                        None, "the digest gate ran with no package id, so the chain "
+                              "was not consulted; the expectation came from the "
+                              "committed ci-expected-digest")
+                    entry["chainDigestSource"] = valued("client-file", None)
         if gate == "mutation-smoke":
             entry["counts"] = counts
             entry["countsReason"] = counts_reason
@@ -618,6 +761,20 @@ def build_report(manifest):
     a("A gate marked `not-run` produced no verdict. It is not a pass and it is not a "
       "failure of the code: it is a measurement that did not happen, and the reason "
       "is in the detail column.")
+    digest_gate = m["gates"]["digest"]
+    chain_digest = digest_gate.get("chainDigest") or {}
+    chain_source = digest_gate.get("chainDigestSource") or {}
+    if chain_digest.get("value"):
+        a("Digest gate expectation: `%s` — anchored on the **%s**."
+          % (chain_digest["value"], chain_source.get("value")))
+    elif chain_source.get("value") == "client-file":
+        a("Digest gate expectation: anchored on the committed `ci-expected-digest` "
+          "only — no package id was configured, so the chain was not consulted.")
+    else:
+        a("Digest gate expectation: %s" % (chain_digest.get("reason")
+                                           or chain_source.get("reason")
+                                           or "not recorded"))
+    a("")
     a("")
     a("## Mutation smoke — counts")
     a("")
@@ -706,6 +863,14 @@ def main(argv):
     p.add_argument("--commit", default="")
     p.add_argument("--package-path", default="")
     p.add_argument("--gates-log", default="")
+    p.add_argument("--verdicts", default="",
+                   help="gates.sh's verdicts.json — the engine's machine-readable "
+                        "verdict channel, preferred over the log and reconciled "
+                        "against it (a disagreement publishes as fail)")
+    p.add_argument("--digest-fact", default="", dest="digest_fact",
+                   help="digest-guard's digest-facts.json — records whether the "
+                        "digest verdict was anchored on the chain or on the "
+                        "committed ci-expected-digest")
     p.add_argument("--mutation-report", default="")
     p.add_argument("--derive-log", default="")
     p.add_argument("--mutation-limit", type=int, default=None)

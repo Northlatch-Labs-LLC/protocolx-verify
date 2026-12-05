@@ -18,4 +18,10 @@ A=aaaa; B=bbbb; C=cccc
 out="$("$CMP" $B $A $B)"; [[ "$out" == *"ci-next-digest"* ]]; check "a next match names the file it matched" 0 $?
 out="$("$CMP" $A $A $B)"; [[ "$out" == *"ci-expected-digest"* ]]; check "a deployed match names the file it matched" 0 $?
 out="$("$CMP" $C $A $B)"; [[ "$out" == *"next (intended):     $B"* ]]; check "a mismatch shows both recorded digests" 0 $?
+# The label argument exists since the chain became the authoritative expectation
+# (finding #57): a match against the live chain must not be announced with the client
+# file's name, because the two are different strengths of evidence.
+out="$("$CMP" $A $A "" "the chain's live package digest")"; [[ "$out" == *"the chain's live package digest"* ]]; check "a labelled match names its source, not the client file" 0 $?
+"$CMP" $B $A "" "the chain's live package digest" >/dev/null; check "a labelled mismatch still fails" 1 $?
+"$CMP" $A $A >/dev/null; check "the label stays optional (default is the client file)" 0 $?
 [[ $fails -eq 0 ]] && echo "digest-compare: all checks passed" || { echo "digest-compare: $fails failing"; exit 1; }

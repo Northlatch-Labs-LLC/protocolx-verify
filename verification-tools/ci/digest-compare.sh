@@ -3,7 +3,7 @@
 # Copyright (c) 2026 Northlatch Labs LLC
 #
 # The comparison at the heart of the digest gate, on its own so it can be tested without a
-# compiler. Usage: digest-compare.sh <actual> <expected> [next]
+# compiler. Usage: digest-compare.sh <actual> <expected> [next] [expected-label]
 #
 # Two digests are legitimate. `expected` is what is DEPLOYED and must not change until the chain
 # does. `next`, when present, is what is INTENDED: written by hand with the pinned compiler after
@@ -13,11 +13,17 @@
 # prevent. Accepting a deliberately recorded intention is not weakening the tripwire: the
 # tripwire is against UNINTENDED drift, and a hash somebody wrote down on purpose is intent.
 #
-# Exit 0 on a match (and say which file matched — they are different facts), 1 on a mismatch.
+# `expected-label` names where `expected` came from, and exists since the chain digest became
+# the authoritative expectation (finding #57): a match against the live chain and a match
+# against the client's committed file are different strengths of evidence, and saying
+# "ci-expected-digest" for a digest the chain just answered for would be the weaker fact
+# wearing the stronger one's name. Defaults to the historical file name.
+#
+# Exit 0 on a match (and say which one matched — they are different facts), 1 on a mismatch.
 set -uo pipefail
-ACTUAL="${1:?actual}"; EXPECTED="${2:?expected}"; NEXT="${3:-}"
+ACTUAL="${1:?actual}"; EXPECTED="${2:?expected}"; NEXT="${3:-}"; LABEL="${4:-ci-expected-digest}"
 if [[ "$ACTUAL" == "$EXPECTED" ]]; then
-  echo "digest-compare: OK — matches ci-expected-digest, the deployed package ($ACTUAL)"
+  echo "digest-compare: OK — matches $LABEL, the deployed package ($ACTUAL)"
   exit 0
 fi
 if [[ -n "$NEXT" && "$ACTUAL" == "$NEXT" ]]; then

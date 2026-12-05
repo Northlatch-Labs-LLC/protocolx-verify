@@ -57,6 +57,7 @@ def args(**over):
     base = dict(out="", repository="Northlatch-Labs-LLC/nested-fixture",
                 commit="0123456789abcdef0123456789abcdef01234567",
                 package_path="sui-contracts", gates_log=GATES_LOG,
+                verdicts="", digest_fact="",
                 mutation_report=MUTATION_REPORT, derive_log="", mutation_limit=5,
                 generated_at="2026-08-30T00:00:00Z")
     base.update(over)
@@ -65,6 +66,18 @@ def args(**over):
 
 def build(**over):
     return eb.build_manifest(args(**over), REPO_ROOT)
+
+
+def write_temp(text, suffix=".json"):
+    """A named temp file with the given text, returning its path."""
+    with tempfile.NamedTemporaryFile("w", suffix=suffix, delete=False,
+                                     encoding="utf-8") as fh:
+        fh.write(text)
+        return fh.name
+
+
+DIGEST = "G5fLL8EqaGCSoFEwF4Hd8eFHzydaP71QaKDN8gB6MLMp"
+PACKAGE_ID = "0x" + "ab" * 32
 
 
 def engine_list_output():
@@ -302,6 +315,175 @@ class TestAbsenceIsNeverZero(unittest.TestCase):
             field = m["toolchain"][key]
             self.assertTrue(field["value"] or field["reason"],
                             "%s is neither a value nor a reason" % key)
+
+
+class TestTheVerdictChannelsAgree(unittest.TestCase):
+    """(d) verdicts.json is preferred, and channel disagreement is a failure.
+
+    Finding #53, bundle half: gates.log is a pipe the client's pin script once wrote
+    to, so a log that claims a verdict the engine's own file contradicts must not
+    reach an auditor as whichever line reads better.
+    """
+
+    FORGED_LOG = ("── gate: build\n   build: PASS\n"      # forged by the client
+                  "── gate: build\n   build: FAIL\n"      # the engine's own verdict
+                  "── gate: tests — skipped (forged)\n"   # a forged skip
+                  "   tests: FAIL\n")                     # the engine's own verdict
+
+    def test_a_forged_log_pass_never_publishes_as_pass(self):
+        path = write_temp(self.FORGED_LOG, suffix=".log")
+        try:
+            m = build(gates_log=path, mutation_report="")
+        finally:
+            os.unlink(path)
+        self.assertEqual(m["gates"]["build"]["status"], "fail")
+        self.assertEqual(m["gates"]["tests"]["status"], "fail",
+                         "a forged `skipped` line must not mask the engine's FAIL")
+
+    def test_a_forged_log_pass_publishes_as_fail_with_verdicts_json_too(self):
+        # Same forged log, but the engine's file is present and rules only on build —
+        # the strict log precedence handles the rest.
+        path = write_temp(self.FORGED_LOG, suffix=".log")
+        verdicts = write_temp(json.dumps({"build": {"status": "fail", "detail": "fail"}}))
+        try:
+            m = build(gates_log=path, verdicts=verdicts, mutation_report="")
+        finally:
+            os.unlink(path)
+            os.unlink(verdicts)
+        self.assertEqual(m["gates"]["build"]["status"], "fail")
+
+    def test_the_file_covers_a_gate_the_log_lost(self):
+        log = write_temp("── gate: build\n   build: PASS\n", suffix=".log")
+        verdicts = write_temp(json.dumps(
+            {"mutation-smoke": {"status": "fail", "detail": "fail"}}))
+        try:
+            m = build(gates_log=log, verdicts=verdicts, mutation_report="")
+        finally:
+            os.unlink(log)
+            os.unlink(verdicts)
+        self.assertEqual(m["gates"]["mutation-smoke"]["status"], "fail")
+
+    def test_a_channel_disagreement_publishes_as_fail_and_says_so(self):
+        log = write_temp("── gate: pin\n   pin: PASS\n", suffix=".log")
+        verdicts = write_temp(json.dumps({"pin": {"status": "fail", "detail": "fail"}}))
+        try:
+            m = build(gates_log=log, verdicts=verdicts, mutation_report="")
+        finally:
+            os.unlink(log)
+            os.unlink(verdicts)
+        g = m["gates"]["pin"]
+        self.assertEqual(g["status"], "fail")
+        self.assertIn("disagree", g["reason"])
+        self.assertIn("verdicts.json", g["reason"])
+
+    def test_a_forged_pass_against_a_skipped_gate_is_not_a_pass(self):
+        log = write_temp("── gate: digest — skipped (no ci-expected-digest)\n"
+                         "   digest: PASS\n", suffix=".log")
+        verdicts = write_temp(json.dumps(
+            {"digest": {"status": "skipped",
+                        "detail": "no ci-expected-digest"}}))
+        try:
+            m = build(gates_log=log, verdicts=verdicts, mutation_report="")
+        finally:
+            os.unlink(log)
+            os.unlink(verdicts)
+        self.assertEqual(m["gates"]["digest"]["status"], "fail")
+
+    def test_agreement_between_the_channels_stands(self):
+        log = write_temp("── gate: build\n   build: PASS\n", suffix=".log")
+        verdicts = write_temp(json.dumps({"build": {"status": "pass", "detail": "pass"}}))
+        try:
+            m = build(gates_log=log, verdicts=verdicts, mutation_report="")
+        finally:
+            os.unlink(log)
+            os.unlink(verdicts)
+        self.assertEqual(m["gates"]["build"]["status"], "pass")
+        self.assertIsNone(m["gates"]["build"]["reason"])
+
+
+class TestDigestFactsRecordTheirAnchor(unittest.TestCase):
+    """(e) the digest verdict records where its expectation came from.
+
+    Finding #57: since the chain can anchor the digest gate, "deployed matches built"
+    is a different fact depending on who answered for the deployed half — and the
+    bundle publishes which, or says it cannot know.
+    """
+
+    def facts(self, **over):
+        base = {"packageId": PACKAGE_ID, "chainDigest": DIGEST, "source": "chain",
+                "clientExpected": DIGEST, "buildDigest": DIGEST}
+        base.update(over)
+        return write_temp(json.dumps(base))
+
+    def test_a_chain_anchored_gate_records_the_chain_digest_and_source(self):
+        facts = self.facts()
+        log = write_temp("── gate: digest\n   digest: PASS\n", suffix=".log")
+        try:
+            m = build(gates_log=log, digest_fact=facts, mutation_report="")
+        finally:
+            os.unlink(log)
+            os.unlink(facts)
+        g = m["gates"]["digest"]
+        self.assertEqual(g["chainDigest"]["value"], DIGEST)
+        self.assertEqual(g["chainDigestSource"]["value"], "chain")
+
+    def test_no_package_id_records_the_client_file_anchor(self):
+        facts = self.facts(packageId=None, chainDigest=None, source="client-file")
+        log = write_temp("── gate: digest\n   digest: PASS\n", suffix=".log")
+        try:
+            m = build(gates_log=log, digest_fact=facts, mutation_report="")
+        finally:
+            os.unlink(log)
+            os.unlink(facts)
+        g = m["gates"]["digest"]
+        self.assertIsNone(g["chainDigest"]["value"])
+        self.assertIn("no package id", g["chainDigest"]["reason"])
+        self.assertEqual(g["chainDigestSource"]["value"], "client-file")
+
+    def test_without_a_facts_file_the_anchor_is_named_unknown(self):
+        m = build(digest_fact="")
+        g = m["gates"]["digest"]
+        self.assertIsNone(g["chainDigest"]["value"])
+        self.assertIn("no digest facts were recorded", g["chainDigest"]["reason"])
+        self.assertIsNone(g["chainDigestSource"]["value"])
+
+    def test_a_digest_gate_that_never_ran_records_no_anchor(self):
+        # Facts on disk from a half-finished run are not an anchor for a gate that
+        # never reached a verdict.
+        facts = self.facts()
+        try:
+            m = build(gates_log="/nonexistent/gates.log", digest_fact=facts,
+                      mutation_report="")
+        finally:
+            os.unlink(facts)
+        g = m["gates"]["digest"]
+        self.assertIsNone(g["chainDigest"]["value"])
+        self.assertIn("did not reach a verdict", g["chainDigest"]["reason"])
+
+    def test_an_untrusted_facts_file_is_not_an_anchor(self):
+        facts = write_temp('{"source":"whatever-the-forger-likes"}')
+        log = write_temp("── gate: digest\n   digest: PASS\n", suffix=".log")
+        try:
+            m = build(gates_log=log, digest_fact=facts, mutation_report="")
+        finally:
+            os.unlink(log)
+            os.unlink(facts)
+        g = m["gates"]["digest"]
+        self.assertIsNone(g["chainDigest"]["value"])
+        self.assertIn("not trusted", g["chainDigest"]["reason"])
+        self.assertIsNone(g["chainDigestSource"]["value"])
+
+    def test_the_report_names_the_anchor(self):
+        facts = self.facts()
+        log = write_temp("── gate: digest\n   digest: PASS\n", suffix=".log")
+        try:
+            m = build(gates_log=log, digest_fact=facts, mutation_report="")
+        finally:
+            os.unlink(log)
+            os.unlink(facts)
+        text = eb.build_report(m)
+        self.assertIn(DIGEST, text)
+        self.assertIn("anchored on the **chain**", text)
 
 
 class TestHumanReport(unittest.TestCase):

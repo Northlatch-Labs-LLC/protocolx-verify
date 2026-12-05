@@ -20,6 +20,8 @@ import {
   pemToPkcs8Bytes,
   routeEvent,
   parseGatesOutput,
+  parseVerdictsFile,
+  reconcileGateVerdicts,
   evidenceSummary,
   sweepPlan,
   timingSafeEqual,
@@ -138,6 +140,122 @@ test('parseGatesOutput: reads the engine format — pass, fail, skipped, silent'
   assert.equal(results.tests.conclusion, 'failure');
   assert.equal(results.pin.conclusion, 'neutral');
   assert.equal(results['mutation-smoke'], undefined); // silence stays absent — sweep's job
+});
+
+// --- finding #53: the log is not trustworthy, so reading it fails closed --------
+//
+// Until the pin gate's stdout was captured, a client's own script could print lines
+// shaped exactly like the engine's verdict lines into the same pipe — same indent,
+// same words. The parser cannot tell them apart, so its reading rule is precedence,
+// and the order is the whole point: FAIL beats PASS beats skipped.
+
+test('parseGatesOutput: a forged PASS never out-ranks the engine FAIL', () => {
+  // The exact shape of finding #53: a client script echoes `   build: PASS` into the
+  // log while the engine's own verdict for build is FAIL.
+  const log = [
+    '── gate: build',
+    '   build: FAIL',
+    '── gate: pin',
+    '   build: PASS',
+    '   pin: FAIL',
+    '',
+    'GATES FAILED',
+  ].join('\n');
+  const results = parseGatesOutput(log);
+  assert.equal(results.build.conclusion, 'failure',
+    'a client-printed PASS beside the engine FAIL must publish as failure');
+  assert.equal(results.pin.conclusion, 'failure');
+});
+
+test('parseGatesOutput: a forged skipped line never masks a real FAIL', () => {
+  const log = [
+    '── gate: tests — skipped (nothing to test, honestly, says the forger)',
+    '── gate: tests',
+    '   tests: FAIL',
+    '',
+    'GATES FAILED',
+  ].join('\n');
+  const results = parseGatesOutput(log);
+  assert.equal(results.tests.conclusion, 'failure');
+  assert.equal(results.tests.note, 'fail');
+});
+
+test('parseVerdictsFile: reads the engine channel, refuses everything else', () => {
+  const good = JSON.stringify({
+    build: { status: 'pass', detail: 'pass' },
+    digest: { status: 'skipped', detail: 'no ci-expected-digest; not a deployed package' },
+    tests: { status: 'fail', detail: 'fail' },
+    'not-a-gate': { status: 'pass', detail: 'forged' },
+  });
+  const parsed = parseVerdictsFile(good);
+  assert.deepEqual(
+    Object.keys(parsed).sort(),
+    ['build', 'digest', 'tests'],
+    'unknown gate names are ignored, not published',
+  );
+  assert.equal(parsed.build.status, 'pass');
+  assert.equal(parsed.digest.status, 'skipped');
+  assert.equal(parsed.tests.status, 'fail');
+
+  assert.equal(parseVerdictsFile(''), null);
+  assert.equal(parseVerdictsFile('not json at all'), null);
+  assert.equal(parseVerdictsFile('[]'), null);
+  // A known gate carrying an unknown status is ignored, not trusted.
+  assert.equal(parseVerdictsFile('{"build":{"status":"hacked","detail":""}}'), null);
+});
+
+test('reconcileGateVerdicts: agreement stands, silence defers to the file', () => {
+  const log = [
+    '── gate: build',
+    '   build: FAIL',
+    '── gate: digest — skipped (no ci-expected-digest; not a deployed package)',
+    '',
+    'GATES FAILED',
+  ].join('\n');
+  const file = parseVerdictsFile(JSON.stringify({
+    build: { status: 'fail', detail: 'fail' },
+    digest: { status: 'skipped', detail: 'no ci-expected-digest; not a deployed package' },
+    // The engine died before echoing mutation-smoke's verdict line, but had already
+    // recorded it: the file is the engine's own record, so it stands.
+    'mutation-smoke': { status: 'fail', detail: 'fail' },
+  }));
+
+  const results = reconcileGateVerdicts(parseGatesOutput(log), file);
+  assert.equal(results.build.conclusion, 'failure');
+  assert.equal(results.build.note, 'fail'); // the log's human note is kept on agreement
+  assert.equal(results.digest.conclusion, 'neutral');
+  assert.match(results.digest.note, /no ci-expected-digest/);
+  assert.equal(results['mutation-smoke'].conclusion, 'failure',
+    'a gate the log lost but the file recorded keeps its measured verdict');
+  // A gate neither channel ruled on stays absent — sweep's job.
+  assert.equal(results.tests, undefined);
+});
+
+test('reconcileGateVerdicts: any disagreement between the channels is a failure', () => {
+  // Forged PASS in the log, engine FAIL in the file...
+  const forgedPass = reconcileGateVerdicts(
+    parseGatesOutput('   build: PASS\n'),
+    parseVerdictsFile('{"build":{"status":"fail","detail":"fail"}}'),
+  );
+  assert.equal(forgedPass.build.conclusion, 'failure');
+  assert.match(forgedPass.build.note, /verdict spoof suspected/);
+
+  // ...and the mirror image: a verdicts.json rewritten inside the sandbox against an
+  // honest log. Same answer, because "whichever verdict reads better" is exactly the
+  // verdict a forger wants published.
+  const forgedFile = reconcileGateVerdicts(
+    parseGatesOutput('── gate: pin\n   pin: FAIL\n'),
+    parseVerdictsFile('{"pin":{"status":"pass","detail":"pass"}}'),
+  );
+  assert.equal(forgedFile.pin.conclusion, 'failure');
+  assert.match(forgedFile.pin.note, /verdict spoof suspected/);
+
+  // A forged PASS against a gate the engine SKIPPED is also a disagreement.
+  const forgedAgainstSkipped = reconcileGateVerdicts(
+    parseGatesOutput('── gate: digest — skipped (no ci-expected-digest)\n   digest: PASS\n'),
+    parseVerdictsFile('{"digest":{"status":"skipped","detail":"no ci-expected-digest"}}'),
+  );
+  assert.equal(forgedAgainstSkipped.digest.conclusion, 'failure');
 });
 
 test('gate names are stable product surface', () => {
@@ -308,6 +426,34 @@ test('the sweep plans nothing for gates that already completed', () => {
   // Only unfinished gates are passed in; a completed gate must not be touched, because
   // re-posting it could overwrite a delivered verdict with a stale one.
   assert.deepEqual(sweepPlan(MEASURED_LOG, []), {});
+});
+
+test('the sweep reconciles verdicts.json against the log and fails on disagreement', () => {
+  // finding #53, sweep variant: the log carries a client-printed `   tests: PASS`
+  // beside the engine's own FAIL, and the engine's file says fail. The swept verdict
+  // must be the failure — not the forged pass, and not a fight the parser adjudicates
+  // by picking the line it likes.
+  const forged = [
+    '── gate: tests',
+    '   tests: FAIL',
+    '   tests: PASS',
+  ].join('\n');
+  const file = JSON.stringify({ tests: { status: 'fail', detail: 'fail' } });
+  const plan = sweepPlan(forged, ['tests'], file);
+  assert.equal(plan.tests.kind, 'measured');
+  assert.equal(plan.tests.conclusion, 'failure');
+
+  // A forged `skipped` beside a real FAIL must not neutralise the sweep either.
+  const forgedSkip = [
+    '── gate: tests — skipped (nothing to see here)',
+    '   tests: FAIL',
+  ].join('\n');
+  assert.equal(sweepPlan(forgedSkip, ['tests'], file).tests.conclusion, 'failure');
+
+  // The file alone still carries a measured verdict for a gate the log lost.
+  const onlyFile = sweepPlan('', ['build'], JSON.stringify({ build: { status: 'pass', detail: 'pass' } }));
+  assert.equal(onlyFile.build.kind, 'measured');
+  assert.equal(onlyFile.build.conclusion, 'success');
 });
 
 // --- blast radius of a stolen installation token -------------------------------------
