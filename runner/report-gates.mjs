@@ -21,8 +21,10 @@
 // Modes:
 //   start                  — flip every check run to in_progress (best effort, never
 //                            fatal: this is a liveness signal, not a measurement)
-//   report <gates.log> [manifest.json]
-//                          — parse the engine's log; complete each gate that reported.
+//   report <gates.log> [manifest.json] [verdicts.json]
+//                          — read the engine's verdicts (verdicts.json, the machine-
+//                            readable channel, reconciled fail-closed against the log —
+//                            finding #53); complete each gate that reported.
 //                            When the evidence manifest is given, its digest and counts
 //                            ride in the check-run summary: a workflow artifact needs
 //                            Actions access and expires, but a check run is readable by
@@ -37,7 +39,8 @@
 //   refuse <notes-file>    — the dependency policy refused this repository; complete all
 //                            gates as failure carrying the reason. A refusal the client
 //                            cannot read is indistinguishable from us being broken.
-//   sweep [gates.log]      — complete anything still unfinished: with the measured
+//   sweep [gates.log] [verdicts.json]
+//                          — complete anything still unfinished: with the measured
 //                            verdict where one exists, and only otherwise as the
 //                            never-ran failure. Runs in an always() step and exits 0.
 //   revoke                 — hand the installation token back. GitHub mints these with a
@@ -49,7 +52,9 @@
 //      CHECK_RUNS (JSON map gate → check-run id).
 
 import { appendFileSync, readFileSync } from 'node:fs';
-import { parseGatesOutput, evidenceSummary, sweepPlan, GATES } from '../worker/src/lib.js';
+import {
+  parseGatesOutput, parseVerdictsFile, reconcileGateVerdicts, evidenceSummary, sweepPlan, GATES,
+} from '../worker/src/lib.js';
 
 const token = process.env.CLIENT_TOKEN;
 const repository = process.env.CLIENT_REPOSITORY;
@@ -58,8 +63,8 @@ const mode = process.argv[2];
 
 if (!mode || !['start', 'report', 'setup-needed', 'sweep', 'refuse', 'revoke'].includes(mode)) {
   console.error(
-    'usage: report-gates.mjs start|report <gates.log> [manifest.json]'
-    + '|setup-needed|refuse <notes>|sweep [gates.log]|revoke',
+    'usage: report-gates.mjs start|report <gates.log> [manifest.json] [verdicts.json]'
+    + '|setup-needed|refuse <notes>|sweep [gates.log] [verdicts.json]|revoke',
   );
   process.exit(2);
 }
@@ -198,7 +203,20 @@ if (mode === 'start') {
     process.exit(2);
   }
   const log = readFileSync(logPath, 'utf8');
-  const results = parseGatesOutput(log);
+  // The engine's verdicts.json when the run produced one (it always does now): the
+  // preferred channel, reconciled fail-closed against the log. A log that claims a
+  // verdict the engine's own file contradicts — finding #53's shape — publishes as a
+  // failure, never as whichever line is more convenient.
+  let verdictsText = null;
+  const verdictsPath = process.argv[5];
+  if (verdictsPath) {
+    try {
+      verdictsText = readFileSync(verdictsPath, 'utf8');
+    } catch {
+      console.error(`report-gates: verdicts.json unreadable at ${verdictsPath} — falling back to the log alone`);
+    }
+  }
+  const results = reconcileGateVerdicts(parseGatesOutput(log), parseVerdictsFile(verdictsText));
 
   // The evidence manifest is optional on purpose. A bundle that failed to build must
   // never cost the client their verdicts — the gates are the product, the summary is
@@ -256,10 +274,11 @@ if (mode === 'start') {
     process.exitCode = 1;
   }
 } else if (mode === 'sweep') {
-  // The sweep reads the engine's log before it writes anything, so that a gate we
-  // MEASURED but failed to deliver is retried with its real verdict instead of being
-  // overwritten with "never ran". Destroying a measurement to tidy up a yellow row
-  // would be the worst thing this file could do.
+  // The sweep reads the engine's log — and its verdicts.json, when the run produced
+  // one — before it writes anything, so that a gate we MEASURED but failed to deliver
+  // is retried with its real verdict instead of being overwritten with "never ran".
+  // Destroying a measurement to tidy up a yellow row would be the worst thing this
+  // file could do.
   const logPath = process.argv[3];
   let log = '';
   if (logPath) {
@@ -268,6 +287,16 @@ if (mode === 'start') {
     } catch {
       // No log means nothing was measured, and every unfinished gate is genuinely
       // never-ran. That is the honest reading, so it needs no special case.
+    }
+  }
+  let verdictsText = null;
+  const verdictsPath = process.argv[4];
+  if (verdictsPath) {
+    try {
+      verdictsText = readFileSync(verdictsPath, 'utf8');
+    } catch {
+      // Unreadable verdicts are not unreadable measurements: the log still carries
+      // whatever the engine echoed, and the sweep proceeds on it.
     }
   }
 
@@ -281,7 +310,7 @@ if (mode === 'start') {
     }
   }
 
-  const plan = sweepPlan(log, unfinished);
+  const plan = sweepPlan(log, unfinished, verdictsText);
   const stillUndelivered = [];
   for (const gate of unfinished) {
     const step = plan[gate];

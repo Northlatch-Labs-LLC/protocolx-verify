@@ -97,3 +97,33 @@ test('reporting is attempted whatever happened upstream, and the sweep gets the 
     + 'failed to post from a gate that never ran, and will overwrite the first with the '
     + 'second');
 });
+
+test('both reporting modes are handed the engine verdict channel (finding #53)', () => {
+  // verdicts.json is the channel the client cannot write into through stdout. Report
+  // and sweep must receive it, or they are back to parsing the log alone — which a
+  // client-facing pipe can no longer be fully trusted as after finding #53.
+  assert.match(step('Report gate verdicts'),
+    /report-gates\.mjs report gates\.log evidence\/manifest\.json verdicts\.json/,
+    'the report step must hand verdicts.json to report-gates, so the published '
+    + 'verdicts are reconciled against the engine channel, not read off the log alone');
+  assert.match(step('Sweep unfinished check runs'),
+    /report-gates\.mjs sweep gates\.log verdicts\.json/,
+    'the sweep must be handed verdicts.json too, or a gate it sweeps could be '
+    + 're-posted from a log line the engine never wrote');
+});
+
+test('the engine verdict channel is copied out of the sandbox beside the log', () => {
+  const extract = step('Extract the measurement from the sandbox');
+  assert.match(extract, /for f in verdicts\.json pin-client\.log digest-facts\.json/,
+    'verdicts.json, pin-client.log and digest-facts.json must be copied out of the '
+    + 'sandbox beside gates.log — without them every consumer silently degrades to '
+    + 'log-only parsing and the finding #53 defences never engage');
+});
+
+test('the evidence bundle reads the verdict channel and the digest facts', () => {
+  const bundle = step('Build the evidence bundle');
+  assert.match(bundle, /--verdicts verdicts\.json/,
+    'the bundle must reconcile the log against verdicts.json (finding #53)');
+  assert.match(bundle, /--digest-fact digest-facts\.json/,
+    'the bundle must record where the digest expectation came from (finding #57)');
+});

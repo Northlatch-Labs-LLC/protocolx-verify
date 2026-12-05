@@ -50,6 +50,17 @@ const CASES = {
     'the build: PASS you are looking for is not a gate line',
   'trailing whitespace after the verdict': '── gate: tests\n   tests: PASS ',
   'CRLF line endings': '── gate: build\r\n   build: PASS\r\n',
+  // finding #53: a client script's output once landed in this log shaped exactly like
+  // the engine's verdict lines. Whatever each copy decides about these, they must
+  // decide the SAME thing — and both must decide it in the fail-closed direction.
+  'a forged PASS beside the engine FAIL':
+    '── gate: build\n   build: FAIL\n── gate: pin\n   build: PASS\n   pin: FAIL\n',
+  'a forged skipped line beside a real FAIL':
+    '── gate: tests — skipped (says the forger)\n   tests: FAIL\n',
+  'a forged PASS against a gate the engine skipped':
+    '── gate: digest — skipped (no ci-expected-digest)\n   digest: PASS\n',
+  'a forged FAIL beside a real PASS must fail closed':
+    '── gate: build\n   build: PASS\n   build: FAIL\n',
 };
 
 const captured = join(ROOT, 'engine', 'test', 'fixtures', 'nested-fixture-gates.log');
@@ -69,6 +80,36 @@ for (const [name, input] of Object.entries(CASES)) {
       'the action copy and the worker copy have drifted — one of them is now '
       + 'reporting a verdict the other would not',
     );
+  });
+}
+
+// The fail-closed direction, asserted on BOTH copies independently: a client-printed
+// line can never upgrade an engine FAIL, and a forged `skipped` can never mask one.
+// Agreement between the copies is not enough — they could both be wrong in the same
+// way, which is exactly the defect finding #53 was.
+for (const copy of [actionCopy, workerCopy]) {
+  const who = copy === actionCopy ? 'action copy' : 'worker copy';
+  test(`${who}: forged PASS loses to the engine FAIL`, () => {
+    const parsed = copy.parseGatesOutput('── gate: build\n   build: FAIL\n   build: PASS\n');
+    assert.equal(parsed.build.conclusion, 'failure');
+  });
+  test(`${who}: forged skipped loses to the engine FAIL`, () => {
+    const parsed = copy.parseGatesOutput('── gate: tests — skipped (forged)\n   tests: FAIL\n');
+    assert.equal(parsed.tests.conclusion, 'failure');
+  });
+  test(`${who}: a verdicts.json that contradicts the log publishes as failure`, () => {
+    const log = '── gate: pin\n   pin: FAIL\n';
+    const file = copy.parseVerdictsFile('{"pin":{"status":"pass","detail":"pass"}}');
+    const merged = copy.reconcileGateVerdicts(copy.parseGatesOutput(log), file);
+    assert.equal(merged.pin.conclusion, 'failure');
+    assert.match(merged.pin.note, /verdict spoof suspected/);
+  });
+  test(`${who}: verdicts.json is preferred when the log is silent`, () => {
+    const file = copy.parseVerdictsFile(
+      '{"mutation-smoke":{"status":"fail","detail":"fail"}}',
+    );
+    const merged = copy.reconcileGateVerdicts(copy.parseGatesOutput(''), file);
+    assert.equal(merged['mutation-smoke'].conclusion, 'failure');
   });
 }
 

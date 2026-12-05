@@ -178,23 +178,102 @@ export function routeEvent(event, payload) {
 // engine's own echo lines, verbatim:
 //   "── gate: build"       then "   build: PASS" | "   build: FAIL"
 //   "── gate: digest — skipped (…)"          (a skipped gate never gets a PASS/FAIL line)
+//
+// STRICT PRECEDENCE, AND THE ORDER IS THE POINT (finding #53). This text is a log, and
+// before the engine captured every client-executing gate's stdout, a client's own script
+// could print a line shaped exactly like the engine's verdict lines — same indent, same
+// words — into the same pipe. A parser can no longer tell those apart, so the reading
+// rule is the fail-closed one: FAIL beats PASS beats skipped, and a `skipped` line never
+// masks a verdict line. The forged `   build: PASS` next to the engine's real
+// `   build: FAIL` now loses; the forged `── gate: tests — skipped` next to a real
+// FAIL also loses. The primary defence is upstream of this function — gates.sh no
+// longer lets client output into the log at all, and verdicts.json is the channel
+// consumers prefer — but this parser is the last line, and the last line fails closed.
 export function parseGatesOutput(text) {
   const results = {};
   for (const gate of GATES) {
     const skipped = text.match(new RegExp(`^── gate: ${gate} — skipped ?(.*)$`, 'm'));
-    if (skipped) {
+    const passed = new RegExp(`^   ${gate}: PASS$`, 'm').test(text);
+    const failed = new RegExp(`^   ${gate}: FAIL$`, 'm').test(text);
+    if (failed) results[gate] = { conclusion: 'failure', note: 'fail' };
+    else if (passed) results[gate] = { conclusion: 'success', note: 'pass' };
+    else if (skipped) {
       results[gate] = { conclusion: 'neutral', note: (skipped[1] || 'skipped').trim() };
-      continue;
-    }
-    if (new RegExp(`^   ${gate}: PASS$`, 'm').test(text)) {
-      results[gate] = { conclusion: 'success', note: 'pass' };
-      continue;
-    }
-    if (new RegExp(`^   ${gate}: FAIL$`, 'm').test(text)) {
-      results[gate] = { conclusion: 'failure', note: 'fail' };
     }
     // A gate with no line at all stays absent — the runner's sweep step turns silence
     // into an explicit failure, because "never ran" must not read as "passed".
+  }
+  return results;
+}
+
+// --- the machine-readable verdict channel -------------------------------------------
+//
+// gates.sh writes verdicts.json progressively as it rules on each gate (finding #53's
+// structural fix): one JSON object of gate → {status: pass|fail|skipped, detail},
+// always a complete object on disk, written by the engine and never by anything the
+// client's code can print into. Consumers parse it with THIS, reconcile it against the
+// log with reconcileGateVerdicts, and fall back to the log alone only when the file is
+// absent — which is the shape of every run that predates the channel.
+export function parseVerdictsFile(text) {
+  if (typeof text !== 'string' || !text.trim()) return null;
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  const out = {};
+  for (const gate of GATES) {
+    const entry = data[gate];
+    if (!entry || typeof entry !== 'object') continue;
+    const { status } = entry;
+    if (status !== 'pass' && status !== 'fail' && status !== 'skipped') continue;
+    out[gate] = { status, detail: typeof entry.detail === 'string' ? entry.detail : '' };
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+const FILE_STATUS_CONCLUSION = { pass: 'success', fail: 'failure', skipped: 'neutral' };
+
+// Reconcile the two verdict channels into the verdicts that get published.
+//
+//   · verdicts.json, when it rules on a gate the log is silent about, WINS: the file is
+//     the engine's own record, and the log losing a line (a truncated tee, a run killed
+//     between the echo and the file write) must not erase it.
+//   · when both rule and they AGREE, the log's note is kept (it is the human-facing one).
+//   · when both rule and they DISAGREE, the verdict is FAIL — never adjudicated, never
+//     the more convenient of the two. A forged log line was finding #53; a verdicts.json
+//     rewritten from inside the sandbox is the same move in its second act. Either way,
+//     two channels that disagree mean one of them is not the engine's, and this product
+//     resolves that as a failure, on paper and in the check run alike.
+export function reconcileGateVerdicts(logResults, fileVerdicts) {
+  const results = {};
+  for (const gate of GATES) {
+    const fromLog = logResults[gate];
+    const fromFile = fileVerdicts?.[gate];
+    if (!fromFile) {
+      if (fromLog) results[gate] = fromLog;
+      continue;
+    }
+    const fileConclusion = FILE_STATUS_CONCLUSION[fromFile.status];
+    if (!fromLog) {
+      results[gate] = fileConclusion === 'neutral'
+        ? { conclusion: 'neutral', note: fromFile.detail || 'skipped' }
+        : { conclusion: fileConclusion, note: fromFile.status };
+      continue;
+    }
+    if (fromLog.conclusion === fileConclusion) {
+      results[gate] = fromLog.conclusion === 'neutral'
+        ? { conclusion: 'neutral', note: fromFile.detail || fromLog.note || 'skipped' }
+        : fromLog;
+      continue;
+    }
+    results[gate] = {
+      conclusion: 'failure',
+      note: `verdict spoof suspected: gates.log says ${fromLog.conclusion}, `
+        + `verdicts.json says ${fromFile.status} — failing closed`,
+    };
   }
   return results;
 }
@@ -207,12 +286,19 @@ export function parseGatesOutput(text) {
 // a verdict. Marking it "gate never reported" would destroy a measurement we actually
 // have and would tell the client their code was never checked when it was.
 //
-// So the sweep reads the log first. A gate the engine ruled on is re-posted with its
-// real verdict; only a gate the engine never ruled on gets the never-ran failure.
-// With no log at all, nothing was measured and every unfinished gate is never-ran —
-// which is correct, because in that case we genuinely have no evidence it ran.
-export function sweepPlan(gatesLogText, unfinishedGates) {
-  const measured = gatesLogText ? parseGatesOutput(gatesLogText) : {};
+// So the sweep reads the log first — and, when the runner hands it over, the engine's
+// verdicts.json too (reconciled by the same fail-closed rules everywhere else uses). A
+// gate the engine ruled on is re-posted with its real verdict; only a gate the engine
+// never ruled on gets the never-ran failure. With neither channel, nothing was measured
+// and every unfinished gate is never-ran — which is correct, because in that case we
+// genuinely have no evidence it ran.
+export function sweepPlan(gatesLogText, unfinishedGates, verdictsFileText) {
+  const measured = (gatesLogText || verdictsFileText)
+    ? reconcileGateVerdicts(
+      gatesLogText ? parseGatesOutput(gatesLogText) : {},
+      parseVerdictsFile(verdictsFileText ?? null),
+    )
+    : {};
   const plan = {};
   for (const gate of unfinishedGates) {
     const result = measured[gate];

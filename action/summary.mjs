@@ -18,9 +18,9 @@
 // correct — in that case we genuinely have no evidence anything ran.
 
 import { readFileSync, appendFileSync, existsSync } from 'node:fs';
-import { parseGatesOutput, GATES } from './gates-output.mjs';
+import { parseGatesOutput, parseVerdictsFile, reconcileGateVerdicts, GATES } from './gates-output.mjs';
 
-const [gatesLogPath, manifestPath] = process.argv.slice(2);
+const [gatesLogPath, manifestPath, verdictsPath] = process.argv.slice(2);
 
 function readIfThere(path) {
   try {
@@ -31,6 +31,7 @@ function readIfThere(path) {
 }
 
 const gatesLog = readIfThere(gatesLogPath);
+const verdictsFile = readIfThere(verdictsPath);
 let manifest = null;
 const manifestRaw = readIfThere(manifestPath);
 if (manifestRaw) {
@@ -41,8 +42,13 @@ if (manifestRaw) {
   }
 }
 
-// --- verdicts, from the engine's own lines -----------------------------------------
-const measured = gatesLog ? parseGatesOutput(gatesLog) : {};
+// --- verdicts, from the engine's two channels ---------------------------------------
+// verdicts.json (the engine's machine-readable channel, preferred) reconciled against
+// the human log (the fallback), with any disagreement between them resolving as FAIL.
+// With neither, nothing was measured and every gate is never-reported.
+const measured = (gatesLog || verdictsFile)
+  ? reconcileGateVerdicts(gatesLog ? parseGatesOutput(gatesLog) : {}, parseVerdictsFile(verdictsFile))
+  : {};
 const verdicts = {};
 for (const gate of GATES) {
   const r = measured[gate];

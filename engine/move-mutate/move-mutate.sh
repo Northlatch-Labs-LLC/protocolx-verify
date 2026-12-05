@@ -3,7 +3,7 @@
 # GENERATED FILE — DO NOT EDIT. Downstream artifact of verification-tools.
 # Edit the canonical copy there, then run sync-engine.sh. Edits here are lost
 # on the next sync and cause the engine to differ from the tree it claims.
-# source_commit: 095fd383d981aee15ad3a49ab9d2683c511eb366
+# source_commit: ff5884f1708900a7c8b05cbbddbd271ff25ec3ab
 # ─────────────────────────────────────────────────────────────────────────────
 # Built-by: @projectx.sui /|\ · Co-authored-by: Claude
 #

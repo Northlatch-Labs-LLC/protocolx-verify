@@ -49,7 +49,7 @@ SKIPPED=0
 
 # How many steps this file claims to run. Declared once, checked against how many actually
 # recorded an outcome at the end, and never printed as a literal in the summary.
-TOTAL_STEPS=25
+TOTAL_STEPS=27
 
 record_step() {
   # record_step <name> <verdict-word>
@@ -243,6 +243,16 @@ record_step "offer-copy" "OK"
 step "The mutation gate is described by what it delivers, not by a superlative"
 node --test runner/test/mutation-claim.test.mjs
 record_step "mutation-claim" "OK"
+
+# --- Step 26 ----------------------------------------------------------------------------------
+step "A forged verdict line never forges a verdict (finding #53, end to end)"
+bash engine/test/verdicts.sh
+record_step "verdict-channel" "OK"
+
+# --- Step 27 ----------------------------------------------------------------------------------
+step "The chain digest read fails closed on every way a read can fail (finding #57)"
+bash engine/test/chain-digest.sh
+record_step "chain-digest" "OK"
 
 elapsed=$(( $(date +%s) - started ))
 
