@@ -37,3 +37,20 @@ jobs:
           echo "$BODY"
           echo "$BODY" | grep -q '"ok":true' || {
             echo "THE FRONT DOOR ANSWERED BUT IS NOT HEALTHY — see missing[] above"; exit 1; }
+
+      - name: Deployment provenance (drift alarm)
+        env:
+          HEALTHZ_URL: ${{ vars.WORKER_HEALTHZ_URL }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Deployment drift is this estate's most repeated failure mode: at audit
+          # time six findings were fixed in source but still open in production.
+          # The Worker publishes the commit it was uploaded from as
+          # WORKER_COMMIT_SHA; this asserts it matches origin/main, so a stale
+          # deployment is an alarm within six hours instead of a discovery.
+          MAIN=$(gh api repos/Northlatch-Labs-LLC/protocolx-verify/commits/main --jq '.sha')
+          BODY=$(curl -sS --max-time 15 "$HEALTHZ_URL")
+          DEPLOYED=$(printf '%s' "$BODY" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("version","unset"))')
+          echo "origin/main: $MAIN | deployed: $DEPLOYED"
+          [ "$DEPLOYED" = "unset" ] && { echo "PROVENANCE OFF: set WORKER_COMMIT_SHA on the Worker at deploy time"; exit 1; }
+          [ "$DEPLOYED" = "$MAIN" ] || { echo "DEPLOYMENT DRIFT: deployed $DEPLOYED != main $MAIN"; exit 1; }
