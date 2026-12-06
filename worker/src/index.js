@@ -285,6 +285,10 @@ export default {
         service: 'protocolx-verify',
         ok: missing.length === 0,
         missing,
+        // Deployment provenance: the commit this Worker was uploaded from. The Door
+        // Watch workflow compares it against origin/main so deployment drift — the
+        // estate's most repeated failure mode — is an alarm, not a discovery.
+        version: env.WORKER_COMMIT_SHA || 'unset',
         // Reported so an operator can see at a glance whether usage is being metered,
         // rather than discovering on the first of the month that it was not.
         usage_ledger: usageLedger(env).ok ? 'recording' : 'not bound',
